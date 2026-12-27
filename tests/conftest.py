@@ -41,12 +41,13 @@ def write_dataset(root, values):
     rows = []
     for e in values:
         sense = e["senses"][0]
+        more = "|".join(f'{s["pos"]} {s["zh"]}'.strip() for s in e["senses"][1:])
         rows.append([e["id"], e["w"], f'{sense["pos"]} {sense["zh"]}'.strip(), e["uk"] or e["us"], LEVELS.index(e["cefr"]),
-                     [t[0] for t in topics].index(e["topic"]), e["m"]])
+                     [t[0] for t in topics].index(e["topic"]), e["m"], more])
     index = {"id": "word-atlas-open", "version": 1, "name": "Word Atlas Open", "license": "CC BY 4.0", "count": len(values),
              "examples": sum(len(e["ex"]) for e in values), "illustrated": sum(bool(e["m"] & 1) for e in values),
              "voiced": sum(bool(e["m"] & 2) for e in values), "chunk": 100, "topics": topics, "cefr": list(LEVELS),
-             "fields": ["id", "word", "zh", "ipa", "cefr", "topic", "media"], "words": rows}
+             "fields": ["id", "word", "zh", "ipa", "cefr", "topic", "media", "more"], "words": rows}
     write_json(root / "data/word-atlas.json", [{k: v for k, v in e.items() if k != "m"} for e in values])
     write_json(root / "public/atlas/index.json", index)
 

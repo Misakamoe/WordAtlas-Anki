@@ -28,7 +28,7 @@ def test_reject_invalid_id(value):
         valid_id(value)
 
 
-@pytest.mark.parametrize("mutation", ["duplicate", "word", "mapping", "flags", "count", "examples", "unknown", "index-id"])
+@pytest.mark.parametrize("mutation", ["duplicate", "word", "mapping", "flags", "count", "examples", "unknown", "index-id", "more", "row-length"])
 def test_invalid_structures_fail(upstream, mutation):
     root, values = upstream
     data_path = root / "data/word-atlas.json"
@@ -50,10 +50,24 @@ def test_invalid_structures_fail(upstream, mutation):
         data[0]["arbitrary_script"] = "bad"
     elif mutation == "index-id":
         index["words"][0][0] = "unknown"
+    elif mutation == "more":
+        index["words"][0][7] = "v. 错误释义"
+    elif mutation == "row-length":
+        index["words"][0].pop()
     write_json(data_path, data)
     write_json(index_path, index)
     with pytest.raises(BuildError):
         load_dataset(root)
+
+
+def test_legacy_seven_column_index_still_loads(upstream):
+    root, _ = upstream
+    index_path = root / "public/atlas/index.json"
+    index = read_json(index_path)
+    index["fields"] = index["fields"][:7]
+    index["words"] = [row[:7] for row in index["words"]]
+    write_json(index_path, index)
+    assert len(load_dataset(root).entries) == 6
 
 
 def test_paths_are_not_links_or_traversals(tmp_path):

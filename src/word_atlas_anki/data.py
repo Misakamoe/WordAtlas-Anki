@@ -8,6 +8,10 @@ from .util import BuildError, digest, read_json, safe_file
 ID_RE = re.compile(r"[a-z0-9-]{1,64}\Z")
 TEXT_KEYS = {"id", "w", "uk", "us", "senses", "ex", "col", "fam", "syn", "ant", "tip", "cefr", "topic", "note"}
 INDEX_KEYS = {"id", "version", "name", "license", "count", "examples", "illustrated", "voiced", "chunk", "topics", "cefr", "fields", "words"}
+INDEX_FIELDS = (
+    ["id", "word", "zh", "ipa", "cefr", "topic", "media"],
+    ["id", "word", "zh", "ipa", "cefr", "topic", "media", "more"],
+)
 
 
 def valid_id(value):
@@ -55,7 +59,7 @@ def load_dataset(root):
     exact_keys(index, INDEX_KEYS, "index", INDEX_KEYS)
     if index["id"] != "word-atlas-open" or index["version"] != 1 or index["license"] != "CC BY 4.0":
         raise BuildError("Unsupported upstream dataset identity, version or license")
-    if index["cefr"] != list(LEVELS) or index["fields"] != ["id", "word", "zh", "ipa", "cefr", "topic", "media"]:
+    if index["cefr"] != list(LEVELS) or index["fields"] not in INDEX_FIELDS:
         raise BuildError("The index column/CEFR contract has changed")
     if not isinstance(raw, list) or not raw or not isinstance(index["words"], list):
         raise BuildError("The dataset and index must contain nonempty arrays")
@@ -96,10 +100,11 @@ def load_dataset(root):
     entries = []
     seen = set()
     topic_ids = list(topics)
+    has_more = len(index["fields"]) == 8
     for row in index["words"]:
-        if not isinstance(row, list) or len(row) != 7:
+        if not isinstance(row, list) or len(row) != len(index["fields"]):
             raise BuildError("Malformed compact index row")
-        ident, word, zh, ipa, level, topic, flags = row
+        ident, word, zh, ipa, level, topic, flags = row[:7]
         valid_id(ident)
         if ident in seen or ident not in by_id:
             raise BuildError(f"Duplicate or unknown indexed ID: {ident}")
@@ -110,7 +115,11 @@ def load_dataset(root):
         entry = by_id[ident]
         first = entry["senses"][0]
         expected = [entry["w"], f'{first["pos"]} {first["zh"]}'.strip(), entry["uk"] or entry["us"], entry["cefr"], entry["topic"]]
-        if [word, zh, ipa, LEVELS[level], topic_ids[topic]] != expected:
+        actual_row = [word, zh, ipa, LEVELS[level], topic_ids[topic]]
+        if has_more:
+            expected.append("|".join(f'{sense["pos"]} {sense["zh"]}'.strip() for sense in entry["senses"][1:]))
+            actual_row.append(row[7])
+        if actual_row != expected:
             raise BuildError(f"Data/index disagreement for {ident}")
         if (flags & 8 and len(entry["ex"]) < 1) or (flags & 16 and len(entry["ex"]) < 2):
             raise BuildError(f"Example recording without its sentence: {ident}")
